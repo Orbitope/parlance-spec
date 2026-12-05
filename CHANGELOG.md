@@ -8,6 +8,36 @@ Pre-1.0, breaking changes land in minor releases with no deprecation window —
 see [`docs/VERSIONING.md`](docs/VERSIONING.md). Pin an exact tag and vendor the
 conformance vectors at it.
 
+## v0.18.0
+
+**Runtimes have nothing to do; validator ports owe work.** Additive schema and
+validation extensions across `schema/quest.schema.json`, `schema/rules.schema.json`,
+and custom-entity type definitions (`data/types.json`). The runtime conformance vectors
+and playback semantics are unchanged, so a 0.17 runtime plays every 0.18 project
+exactly as before. This is not a release you cannot skip.
+
+**What a validator port must do.** Four new validator cases, 177 in all.
+- **Custom entity `object`, `loreRef`, and numeric bounds.** Custom field types in
+  `data/types.json` add `object` (nested `fields` validated recursively against
+  sub-field declarations), `loreRef` (`LORE` error if the referenced Markdown file
+  under `lore/` does not exist), and optional `min` / `max` numeric bounds (`SCHEMA`
+  error when out of range). Cases: `custom-entity-loreref-missing`,
+  `custom-entity-object-and-bounds`.
+- **World constraint systems (`rules.systems`).** `schema/rules.schema.json` adds
+  optional `systems` declarations validated by `validate/validate.py` (`RULES` error
+  for unknown `profileType` / `capabilityType` custom collections, unknown
+  `stateTrack.defaultLevel`, `stateTrack.levelRules` levels, or
+  `activation.strainedStateLevels`; `LORE` error for missing `loreRef` files). Case:
+  `rules-systems-refs`.
+- **Quest stage reveal gates (`stage.reveal_gate`).** `schema/quest.schema.json` adds
+  optional `reveal_gate` objects on quest stages (`entry_flags`, `exit_flags`,
+  `must_show`, `must_withhold`). Validator flag walkers verify declared flag IDs
+  (`REF`) and track reads across the reference index. Case: `quest-reveal-gate-refs`.
+
+**Projects.** Existing 0.17.0 projects remain valid with zero changes required.
+Projects adopting custom `object`/`loreRef`/`min`/`max` fields, `rules.systems`, or
+`stage.reveal_gate` gain corresponding `SCHEMA`, `LORE`, `RULES`, and `REF` checks.
+
 ## v0.17.0
 
 **Runtimes have nothing to do; validator ports owe work.** `schema/rules.schema.json`
