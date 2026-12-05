@@ -176,6 +176,110 @@
         }
       },
       "additionalProperties": false
+    },
+    "systems": {
+      "type": "object",
+      "description": "Declarative project constraint and readiness systems keyed by system id. Each entry binds custom types from types.json and defines domain-specific compatibility, stat requirement, activation trigger, state track, and continuity rules.",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "label": { "type": "string" },
+          "profileType": { "$ref": "common.schema.json#/definitions/id" },
+          "characterField": { "type": "string", "minLength": 1 },
+          "capabilityType": { "$ref": "common.schema.json#/definitions/id" },
+          "installedField": { "type": "string", "minLength": 1 },
+          "compatibility": {
+            "type": "object",
+            "properties": {
+              "profileField": { "type": "string", "minLength": 1 },
+              "lockField": { "type": "string", "minLength": 1 },
+              "capabilityField": { "type": "string", "minLength": 1 },
+              "profileGroups": { "type": "object", "additionalProperties": { "type": "string" } },
+              "capabilityGroups": { "type": "object", "additionalProperties": { "type": "string" } },
+              "overrideValues": { "type": "array", "items": { "type": "string" } },
+              "overrideLockPatterns": { "type": "array", "items": { "type": "string" } },
+              "lockGroupPatterns": { "type": "object", "additionalProperties": { "type": "string" } },
+              "incompatibleValues": { "type": "array", "items": { "type": "string" } },
+              "warnOnOverride": { "type": "boolean" }
+            },
+            "required": ["profileField", "capabilityField"],
+            "additionalProperties": false
+          },
+          "statRequirements": {
+            "type": "object",
+            "properties": {
+              "profileField": { "type": "string", "minLength": 1 },
+              "capabilityField": { "type": "string", "minLength": 1 }
+            },
+            "required": ["profileField", "capabilityField"],
+            "additionalProperties": false
+          },
+          "activation": {
+            "type": "object",
+            "properties": {
+              "triggersField": { "type": "string", "minLength": 1 },
+              "triggers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "blockedBy": { "type": "array", "items": { "type": "string" } },
+                    "strainedBy": { "type": "array", "items": { "type": "string" } },
+                    "strainedByPatterns": { "type": "array", "items": { "type": "string" } }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "systemicStrain": { "type": "array", "items": { "type": "string" } },
+              "universalBlockers": { "type": "array", "items": { "type": "string" } },
+              "strainedStateLevels": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["triggersField"],
+            "additionalProperties": false
+          },
+          "stateTrack": {
+            "type": "object",
+            "properties": {
+              "field": { "type": "string", "minLength": 1 },
+              "levels": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 },
+              "defaultLevel": { "type": "string", "minLength": 1 },
+              "levelRules": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "level": { "type": "string", "minLength": 1 },
+                    "recoverySignals": { "type": "array", "items": { "type": "string" } },
+                    "recoveryBlockedBy": { "type": "array", "items": { "type": "string" } },
+                    "recoverySeverity": { "enum": ["error", "warning"] },
+                    "requiresNoteField": { "type": "string", "minLength": 1 },
+                    "limiterField": { "type": "string", "minLength": 1 },
+                    "limiterBypassSignals": { "type": "array", "items": { "type": "string" } },
+                    "readinessWarning": { "type": "string" }
+                  },
+                  "required": ["level"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["field", "levels"],
+            "additionalProperties": false
+          },
+          "continuity": {
+            "type": "object",
+            "properties": {
+              "incapacitatedConditions": { "type": "array", "items": { "type": "string" } },
+              "durableFlagPrefixes": { "type": "array", "items": { "type": "string" } },
+              "personalStateTokens": { "type": "array", "items": { "type": "string" } }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
     }
   },
   "additionalProperties": false

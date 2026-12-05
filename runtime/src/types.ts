@@ -352,6 +352,23 @@ export interface Objective {
   showIf?: Condition;
 }
 
+export type RevealRule = {
+  topic: string;
+  when?: Condition;
+  until_flag?: Id;
+  notes?: string;
+};
+
+export type RevealEntry = string | RevealRule;
+
+export type RevealGate = {
+  when?: Condition;
+  entry_flags?: Id[];
+  must_show?: RevealEntry[];
+  must_withhold?: RevealEntry[];
+  exit_flags?: Id[];
+};
+
 export type Stage = {
   id: Id;
   order: number;
@@ -368,6 +385,8 @@ export type Stage = {
    * journal renders them in this order). Display-only — see Objective.
    */
   objectives?: Objective[];
+  /** Optional progressive disclosure metadata for stage reveal/continuity checks. */
+  reveal_gate?: RevealGate;
 };
 
 export type Outcome = {
@@ -564,6 +583,76 @@ export type Cutscene = {
   arrivesAt?: { location: Id; spawn: Id };
 };
 
+export type SystemCompatibilityRule = {
+  profileField: string;
+  lockField?: string;
+  capabilityField: string;
+  profileGroups?: Record<string, string>;
+  capabilityGroups?: Record<string, string>;
+  overrideValues?: string[];
+  overrideLockPatterns?: string[];
+  lockGroupPatterns?: Record<string, string>;
+  incompatibleValues?: string[];
+  warnOnOverride?: boolean;
+};
+
+export type SystemStatRequirementRule = {
+  profileField: string;
+  capabilityField: string;
+};
+
+export type TriggerConstraintRule = {
+  blockedBy?: string[];
+  strainedBy?: string[];
+  strainedByPatterns?: string[];
+};
+
+export type SystemActivationRule = {
+  triggersField: string;
+  triggers?: Record<string, TriggerConstraintRule>;
+  systemicStrain?: string[];
+  universalBlockers?: string[];
+  strainedStateLevels?: string[];
+};
+
+export type StateLevelRule = {
+  level: string;
+  recoverySignals?: string[];
+  recoveryBlockedBy?: string[];
+  recoverySeverity?: "error" | "warning";
+  requiresNoteField?: string;
+  limiterField?: string;
+  limiterBypassSignals?: string[];
+  readinessWarning?: string;
+};
+
+export type SystemStateTrackRule = {
+  field: string;
+  levels: string[];
+  defaultLevel?: string;
+  levelRules?: StateLevelRule[];
+};
+
+export type SystemContinuityRule = {
+  incapacitatedConditions?: string[];
+  durableFlagPrefixes?: string[];
+  personalStateTokens?: string[];
+};
+
+/** Declarative rule set for a project-defined constraint/capability system in `rules.json`. */
+export type SystemConstraintRule = {
+  label?: string;
+  profileType?: string;
+  characterField?: string;
+  capabilityType?: string;
+  installedField?: string;
+  compatibility?: SystemCompatibilityRule;
+  statRequirements?: SystemStatRequirementRule;
+  activation?: SystemActivationRule;
+  stateTrack?: SystemStateTrackRule;
+  continuity?: SystemContinuityRule;
+};
+
 /** Project-wide rules (data/rules.json). Absent ⇒ all defaults. */
 export type Rules = {
   check?: {
@@ -633,6 +722,13 @@ export type Rules = {
      */
     commands?: Record<string, { args?: number | "any"; description?: string }>;
   };
+  /**
+   * Optional declarative constraint/readiness systems keyed by system ID.
+   * Each entry binds custom entity types (`types.json`) and project-specific
+   * compatibility, trigger, state-track, and continuity rules without
+   * hardcoding domain mechanics in the tool layer.
+   */
+  systems?: Record<Id, SystemConstraintRule>;
 };
 
 /**
@@ -685,7 +781,15 @@ export type ProjectData = {
   customEntities?: Record<Id, Record<Id, CustomEntity>>;
 };
 
-export type CustomFieldType = "string" | "number" | "boolean" | "enum" | "reference" | "array";
+export type CustomFieldType =
+  | "string"
+  | "number"
+  | "boolean"
+  | "enum"
+  | "reference"
+  | "array"
+  | "object"
+  | "loreRef";
 
 export type CustomFieldDefinition = {
   type: CustomFieldType;
@@ -694,6 +798,12 @@ export type CustomFieldDefinition = {
   options?: string[];
   target?: string;
   items?: CustomFieldDefinition;
+  /** For `number`: optional inclusive bounds and integer check. */
+  min?: number;
+  max?: number;
+  integer?: boolean;
+  /** For `object`: optional nested field declarations. Omit to accept any plain object. */
+  fields?: Record<string, CustomFieldDefinition>;
 };
 
 export type CustomEntityDefinition = {

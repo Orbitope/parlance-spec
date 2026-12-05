@@ -1,0 +1,30 @@
+{
+  "systems": {
+    "gear": {
+      "activation": {
+        "strainedStateLevels": [
+          "unknown_strain_level"
+        ],
+        "triggersField": "triggers"
+      },
+      "capabilityType": "no_such_cap",
+      "profileType": "no_such_profile",
+      "stateTrack": {
+        "defaultLevel": "lvl_missing",
+        "field": "status",
+        "levelRules": [
+          {
+            "level": "lvl_rule_missing",
+            "recoverySignals": [
+              "rest"
+            ]
+          }
+        ],
+        "levels": [
+          "lvl_0",
+          "lvl_1"
+        ]
+      }
+    }
+  }
+}

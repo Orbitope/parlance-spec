@@ -1,0 +1,10 @@
+{
+  "id": "bad_orb",
+  "ratings": {
+    "potency": 11,
+    "stability": 0
+  },
+  "triggers": [
+    "whisper"
+  ]
+}

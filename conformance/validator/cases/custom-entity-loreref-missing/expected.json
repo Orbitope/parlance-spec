@@ -1,0 +1,15 @@
+{
+  "must": [
+    {
+      "code": "LORE",
+      "contains": "artifacts 'orb_bad': loreRef file 'lore/systems/missing.md' missing",
+      "severity": "error"
+    }
+  ],
+  "mustNot": [
+    {
+      "code": "LORE",
+      "contains": "orb_ok"
+    }
+  ]
+}

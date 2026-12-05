@@ -1,0 +1,36 @@
+{
+  "artifact": {
+    "fields": {
+      "ratings": {
+        "fields": {
+          "potency": {
+            "integer": true,
+            "max": 10,
+            "min": 1,
+            "required": true,
+            "type": "number"
+          },
+          "stability": {
+            "max": 10,
+            "min": 1,
+            "type": "number"
+          }
+        },
+        "required": true,
+        "type": "object"
+      },
+      "triggers": {
+        "items": {
+          "options": [
+            "touch",
+            "chant"
+          ],
+          "type": "enum"
+        },
+        "type": "array"
+      }
+    },
+    "name": "Artifact",
+    "plural": "artifacts"
+  }
+}

@@ -234,7 +234,8 @@ def _interval(op, v, negated):
 
 # Custom types (data/types.json) — mirrors editor/core/src/customTypes.ts.
 CUSTOM_REF_BUILTIN_TARGETS = ("skill", "faction", "character", "variable", "item", "dialogue", "quest", "location", "cutscene")
-CUSTOM_FIELD_TYPES = ("string", "number", "boolean", "enum", "reference", "array")
+CUSTOM_FIELD_TYPES = ("string", "number", "boolean", "enum", "reference", "array", "object", "loreRef")
+MAX_CUSTOM_DEPTH = 8
 BUILTIN_DATA_NAMES = (
     "skills", "variables", "factions", "characters", "dialogues", "quests", "locations", "endings", "codex",
     "items", "portraits", "cutscenes", "locales", "vo", "bindings", "types", "rules", "progression",
@@ -852,6 +853,7 @@ class ProjectValidator:
             return v
 
         self.data_dir = os.path.join(self.root, cfg_dir("data", "data"))
+        self.lore_dir = os.path.join(self.root, cfg_dir("lore", "lore"))
         # Route/snapshot fixtures are regression tests, not narrative content, so
         # they live beside data/ rather than inside it — a shipping game never
         # loads them.
@@ -1546,6 +1548,47 @@ class ProjectValidator:
                         # has nothing more to say and must not take the run down.
                         pass
 
+    def check_systems_declaration(self):
+        """rules.systems: verify custom type references and state-track level names."""
+        if not isinstance(self.rules, dict):
+            return
+        systems = self.rules.get("systems")
+        if not isinstance(systems, dict):
+            return
+        declared_types = self.entity_types if isinstance(self.entity_types, dict) else {}
+        for sys_id in sorted(systems.keys()):
+            raw_def = systems.get(sys_id)
+            if not isinstance(raw_def, dict):
+                continue
+            where = f"rules.systems '{sys_id}'"
+            profile_type = raw_def.get("profileType")
+            if isinstance(profile_type, str) and profile_type not in declared_types:
+                self.err("RULES", f"{where}: unknown profileType '{profile_type}' (declare in types.json)")
+            capability_type = raw_def.get("capabilityType")
+            if isinstance(capability_type, str) and capability_type not in declared_types:
+                self.err("RULES", f"{where}: unknown capabilityType '{capability_type}' (declare in types.json)")
+            track = raw_def.get("stateTrack")
+            if isinstance(track, dict):
+                raw_levels = track.get("levels")
+                levels = {lvl for lvl in raw_levels if isinstance(lvl, str)} if isinstance(raw_levels, list) else set()
+                default_level = track.get("defaultLevel")
+                if isinstance(default_level, str) and default_level not in levels:
+                    self.err("RULES", f"{where}: stateTrack.defaultLevel '{default_level}' is not in stateTrack.levels")
+                level_rules = track.get("levelRules")
+                if isinstance(level_rules, list):
+                    for lr in level_rules:
+                        if isinstance(lr, dict):
+                            lvl = lr.get("level")
+                            if isinstance(lvl, str) and lvl not in levels:
+                                self.err("RULES", f"{where}: stateTrack.levelRules level '{lvl}' is not in stateTrack.levels")
+                act = raw_def.get("activation")
+                if isinstance(act, dict) and levels:
+                    raw_strained = act.get("strainedStateLevels")
+                    if isinstance(raw_strained, list):
+                        for lvl in raw_strained:
+                            if isinstance(lvl, str) and lvl not in levels:
+                                self.err("RULES", f"{where}: activation.strainedStateLevels '{lvl}' is not in stateTrack.levels")
+
     def check_variables(self):
         # Variable `default` must match `kind` (boolean⇔flag, number⇔counter,
         # string⇔text). The JSON schema documents this but cannot express it.
@@ -2061,6 +2104,34 @@ class ProjectValidator:
             for st in q["stages"]:
                 if "completeWhen" in st:
                     self.walk_condition(st["completeWhen"], f"quest '{qid}' stage '{st['id']}'")
+                rg = st.get("reveal_gate")
+                if isinstance(rg, dict):
+                    if "when" in rg:
+                        self.walk_condition(rg["when"], f"quest '{qid}' stage '{st['id']}' reveal_gate when")
+                    entry_flags = rg.get("entry_flags")
+                    if isinstance(entry_flags, list):
+                        for fl in entry_flags:
+                            if isinstance(fl, str):
+                                self.ref_var(fl, "flag", f"quest '{qid}' stage '{st['id']}' reveal_gate entry_flags")
+                                self.flags_read.add(fl)
+                    exit_flags = rg.get("exit_flags")
+                    if isinstance(exit_flags, list):
+                        for fl in exit_flags:
+                            if isinstance(fl, str):
+                                self.ref_var(fl, "flag", f"quest '{qid}' stage '{st['id']}' reveal_gate exit_flags")
+                    for list_key in ("must_show", "must_withhold"):
+                        entries = rg.get(list_key)
+                        if not isinstance(entries, list):
+                            continue
+                        for i, entry in enumerate(entries):
+                            if not isinstance(entry, dict):
+                                continue
+                            if "when" in entry:
+                                self.walk_condition(entry["when"], f"quest '{qid}' stage '{st['id']}' reveal_gate {list_key}[{i}]")
+                            uf = entry.get("until_flag")
+                            if isinstance(uf, str):
+                                self.ref_var(uf, "flag", f"quest '{qid}' stage '{st['id']}' reveal_gate {list_key}[{i}]")
+                                self.flags_read.add(uf)
             for oc in q.get("outcomes", []):
                 if "reachedWhen" in oc:
                     self.walk_condition(oc["reachedWhen"], f"quest '{qid}' outcome '{oc['id']}'")
@@ -2926,7 +2997,10 @@ class ProjectValidator:
             elif target not in CUSTOM_REF_BUILTIN_TARGETS and target not in declared:
                 self.err("SCHEMA", f"types '{type_id}' field '{label}': unknown reference target '{target}'")
 
-        def check_field(type_id, label, d, nested):
+        def check_field(type_id, label, d, nested, depth=0):
+            if depth > MAX_CUSTOM_DEPTH:
+                self.err("SCHEMA", f"types '{type_id}' field '{label}': nested object depth exceeds {MAX_CUSTOM_DEPTH}")
+                return
             if not isinstance(d, dict):
                 self.err("SCHEMA", f"types '{type_id}' field '{label}': must be an object")
                 return
@@ -2935,12 +3009,33 @@ class ProjectValidator:
                 shown = "undefined" if t is None else (t if isinstance(t, str) else json.dumps(t))
                 self.err("SCHEMA", f"types '{type_id}' field '{label}': unknown type '{shown}'")
                 return
+            if t == "number":
+                mn = d.get("min")
+                mx = d.get("max")
+                integer = d.get("integer")
+                mn_ok = mn is not None and isinstance(mn, (int, float)) and not isinstance(mn, bool) and math.isfinite(mn)
+                mx_ok = mx is not None and isinstance(mx, (int, float)) and not isinstance(mx, bool) and math.isfinite(mx)
+                if "min" in d and mn is not None and not mn_ok:
+                    self.err("SCHEMA", f"types '{type_id}' field '{label}': min must be a finite number")
+                if "max" in d and mx is not None and not mx_ok:
+                    self.err("SCHEMA", f"types '{type_id}' field '{label}': max must be a finite number")
+                if mn_ok and mx_ok and mn > mx:
+                    self.err("SCHEMA", f"types '{type_id}' field '{label}': min ({mn}) cannot exceed max ({mx})")
+                if "integer" in d and integer is not None and not isinstance(integer, bool):
+                    self.err("SCHEMA", f"types '{type_id}' field '{label}': integer must be a boolean")
             if t == "enum" and not (isinstance(d.get("options"), list) and len(d["options"]) > 0):
                 self.err("SCHEMA", f"types '{type_id}' field '{label}': an enum needs at least one option")
             if t == "reference":
                 check_target(type_id, label, d)
+            if t == "object" and "fields" in d and d["fields"] is not None:
+                sub_fields = d["fields"]
+                if not isinstance(sub_fields, dict):
+                    self.err("SCHEMA", f"types '{type_id}' field '{label}': fields must be an object")
+                else:
+                    for sub_name, sub_def in sub_fields.items():
+                        check_field(type_id, f"{label}.{sub_name}", sub_def, False, depth + 1)
             if t == "array" and "items" in d:
-                check_field(type_id, f"{label}[]", d["items"], True)
+                check_field(type_id, f"{label}[]", d["items"], True, depth + 1)
 
         for type_id, type_def in types.items():
             if not isinstance(type_def, dict):
@@ -2971,8 +3066,118 @@ class ProjectValidator:
             for fname, fdef in fields.items():
                 check_field(type_id, fname, fdef, False)
 
+    def _lore_file_exists(self, file_path):
+        if not isinstance(file_path, str) or not file_path.startswith("lore/"):
+            return False
+        rel = file_path[len("lore/"):]
+        if not rel or os.path.isabs(rel):
+            return False
+        lore_real = os.path.realpath(self.lore_dir)
+        if not os.path.isdir(lore_real):
+            return False
+        for candidate in {
+            rel,
+            unicodedata.normalize("NFC", rel),
+            unicodedata.normalize("NFD", rel),
+        }:
+            joined = os.path.realpath(os.path.join(lore_real, candidate))
+            if joined.startswith(lore_real + os.sep) and os.path.exists(joined):
+                return True
+        return False
+
     def check_custom_entities(self):
         self.check_type_declarations()
+
+        def check_loreref_value(val, path, where):
+            if isinstance(val, str):
+                file_part = val.split("#", 1)[0].strip()
+                if not file_part:
+                    self.err("SCHEMA", f"{where}: field '{path}' loreRef string must name a non-empty file path")
+                    return
+                if not self._lore_file_exists(file_part):
+                    self.err("LORE", f"{where}: loreRef file '{file_part}' missing")
+                return
+            if isinstance(val, dict):
+                extra_keys = sorted(k for k in val.keys() if k not in ("file", "anchor", "_comment"))
+                if extra_keys:
+                    self.err("SCHEMA", f"{where}: field '{path}' loreRef has unknown key '{extra_keys[0]}'")
+                file_val = val.get("file")
+                anchor_val = val.get("anchor")
+                valid_file = isinstance(file_val, str) and file_val.strip() != ""
+                if not valid_file:
+                    self.err("SCHEMA", f"{where}: field '{path}' loreRef requires a non-empty string 'file'")
+                if "anchor" in val and anchor_val is not None and not isinstance(anchor_val, str):
+                    self.err("SCHEMA", f"{where}: field '{path}' loreRef 'anchor' must be a string")
+                if valid_file and not extra_keys and ("anchor" not in val or anchor_val is None or isinstance(anchor_val, str)):
+                    if not self._lore_file_exists(file_val):
+                        self.err("LORE", f"{where}: loreRef file '{file_val}' missing")
+                return
+            self.err("SCHEMA", f"{where}: field '{path}' expected loreRef object or string, got {type(val).__name__}")
+
+        def check_field_value(val, fdef, path, where, depth=0):
+            if depth > MAX_CUSTOM_DEPTH:
+                return
+            ftype = fdef.get("type")
+            if ftype == "string":
+                if not isinstance(val, str):
+                    self.err("SCHEMA", f"{where}: field '{path}' expected string, got {type(val).__name__}")
+                elif path == "loreRef":
+                    file_part = val.split("#", 1)[0].strip()
+                    if file_part and not self._lore_file_exists(file_part):
+                        self.err("LORE", f"{where}: loreRef file '{file_part}' missing")
+            elif ftype == "number":
+                if not (isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val)):
+                    self.err("SCHEMA", f"{where}: field '{path}' expected number, got {type(val).__name__}")
+                else:
+                    if fdef.get("integer") is True and not (isinstance(val, int) or (isinstance(val, float) and val.is_integer())):
+                        self.err("SCHEMA", f"{where}: field '{path}' expected integer, got {val}")
+                    mn = fdef.get("min")
+                    mx = fdef.get("max")
+                    if isinstance(mn, (int, float)) and not isinstance(mn, bool) and math.isfinite(mn) and val < mn:
+                        self.err("SCHEMA", f"{where}: field '{path}' value {val} is below minimum {mn}")
+                    if isinstance(mx, (int, float)) and not isinstance(mx, bool) and math.isfinite(mx) and val > mx:
+                        self.err("SCHEMA", f"{where}: field '{path}' value {val} exceeds maximum {mx}")
+            elif ftype == "boolean":
+                if not isinstance(val, bool):
+                    self.err("SCHEMA", f"{where}: field '{path}' expected boolean, got {type(val).__name__}")
+            elif ftype == "enum":
+                options = fdef.get("options") if isinstance(fdef.get("options"), list) else []
+                if val not in options:
+                    shown = val if isinstance(val, str) else json.dumps(val)
+                    self.err("SCHEMA", f"{where}: field '{path}' invalid value '{shown}' (expected one of {json.dumps(options)})")
+            elif ftype == "reference":
+                if not isinstance(val, str):
+                    self.err("SCHEMA", f"{where}: field '{path}' expected string reference id, got {type(val).__name__}")
+                else:
+                    target = fdef.get("target")
+                    if isinstance(target, str) and target:
+                        self._check_ref(val, target, f"{where} field '{path}'")
+            elif ftype == "loreRef":
+                check_loreref_value(val, path, where)
+            elif ftype == "object":
+                if not isinstance(val, dict):
+                    self.err("SCHEMA", f"{where}: field '{path}' expected object, got {type(val).__name__}")
+                else:
+                    sub_fields = fdef.get("fields")
+                    if isinstance(sub_fields, dict):
+                        for sub_name, sub_def in sub_fields.items():
+                            if not isinstance(sub_def, dict):
+                                continue
+                            sub_path = f"{path}.{sub_name}"
+                            if sub_name not in val or val[sub_name] is None:
+                                if sub_def.get("required", False):
+                                    self.err("SCHEMA", f"{where}: missing required field '{sub_path}'")
+                                continue
+                            check_field_value(val[sub_name], sub_def, sub_path, where, depth + 1)
+            elif ftype == "array":
+                if not isinstance(val, list):
+                    self.err("SCHEMA", f"{where}: field '{path}' expected array, got {type(val).__name__}")
+                else:
+                    item_def = fdef.get("items")
+                    if isinstance(item_def, dict):
+                        for idx, item_val in enumerate(val):
+                            check_field_value(item_val, item_def, f"{path}[{idx}]", where, depth + 1)
+
         for type_id, type_def in self.entity_types.items():
             if not isinstance(type_def, dict):
                 continue
@@ -2983,47 +3188,20 @@ class ProjectValidator:
             reg = self.custom_entities.get(type_id, {})
             for eid, entry in reg.items():
                 entity = entry[0] if isinstance(entry, tuple) else entry
+                if not isinstance(entity, dict):
+                    continue
                 where = f"{plural} '{eid}'"
                 for fname, fdef in fields.items():
                     if not isinstance(fdef, dict):
                         continue
-                    ftype = fdef.get("type")
                     freq = fdef.get("required", False)
                     if fname not in entity or entity[fname] is None:
                         if freq:
                             self.err("SCHEMA", f"{where}: missing required field '{fname}'")
                         continue
-                    val = entity[fname]
-                    if ftype == "string" and not isinstance(val, str):
-                        self.err("SCHEMA", f"{where}: field '{fname}' expected string, got {type(val).__name__}")
-                    elif ftype == "number" and not (isinstance(val, (int, float)) and not isinstance(val, bool)):
-                        self.err("SCHEMA", f"{where}: field '{fname}' expected number, got {type(val).__name__}")
-                    elif ftype == "boolean" and not isinstance(val, bool):
-                        self.err("SCHEMA", f"{where}: field '{fname}' expected boolean, got {type(val).__name__}")
-                    elif ftype == "enum":
-                        options = fdef.get("options") if isinstance(fdef.get("options"), list) else []
-                        if val not in options:
-                            self.err("SCHEMA", f"{where}: field '{fname}' invalid value '{val}' (expected one of {json.dumps(options)})")
-                    elif ftype == "reference":
-                        if not isinstance(val, str):
-                            self.err("SCHEMA", f"{where}: field '{fname}' expected string reference id, got {type(val).__name__}")
-                        else:
-                            target = fdef.get("target")
-                            if isinstance(target, str) and target:
-                                self._check_ref(val, target, f"{where} field '{fname}'")
-                    elif ftype == "array":
-                        if not isinstance(val, list):
-                            self.err("SCHEMA", f"{where}: field '{fname}' expected array, got {type(val).__name__}")
-                        else:
-                            item_def = fdef.get("items", {})
-                            if isinstance(item_def, dict) and item_def.get("type") == "reference":
-                                target = item_def.get("target")
-                                if isinstance(target, str) and target:
-                                    for idx, item_val in enumerate(val):
-                                        if not isinstance(item_val, str):
-                                            self.err("SCHEMA", f"{where} field '{fname}[{idx}]' expected string reference id, got {type(item_val).__name__}")
-                                        else:
-                                            self._check_ref(item_val, target, f"{where} field '{fname}[{idx}]'")
+                    check_field_value(entity[fname], fdef, fname, where, 0)
+                if "loreRef" not in fields and "loreRef" in entity and entity["loreRef"] is not None:
+                    check_loreref_value(entity["loreRef"], "loreRef", where)
 
     # -- driver --------------------------------------------------------------
 
@@ -3072,6 +3250,7 @@ class ProjectValidator:
         self.load()
         self.resolve_rules()
         self.check_time_declaration()
+        self.check_systems_declaration()
         self.check_variables()
         self.check_characters_portraits_factions()
         self.check_dialogues()

@@ -1,0 +1,10 @@
+{
+  "id": "ok_orb",
+  "ratings": {
+    "potency": 5,
+    "stability": 8
+  },
+  "triggers": [
+    "touch"
+  ]
+}

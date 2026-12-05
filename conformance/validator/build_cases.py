@@ -2260,6 +2260,108 @@ def case_custom_entity_prototype_keys(p: dict) -> None:
     p["data/protos/p1.json"] = {"id": "__proto__", "owner": "npc_gone"}
 
 
+def case_custom_entity_object_and_bounds(p: dict) -> None:
+    """Nested object sub-fields, numeric bounds, and array-of-enum item checks."""
+    p["data/types.json"] = {
+        "artifact": {
+            "name": "Artifact",
+            "plural": "artifacts",
+            "fields": {
+                "ratings": {
+                    "type": "object",
+                    "required": True,
+                    "fields": {
+                        "potency": {"type": "number", "required": True, "min": 1, "max": 10, "integer": True},
+                        "stability": {"type": "number", "min": 1, "max": 10},
+                    },
+                },
+                "triggers": {
+                    "type": "array",
+                    "items": {"type": "enum", "options": ["touch", "chant"]},
+                },
+            },
+        }
+    }
+    p["data/artifacts/ok_orb.json"] = {
+        "id": "ok_orb",
+        "ratings": {"potency": 5, "stability": 8},
+        "triggers": ["touch"],
+    }
+    p["data/artifacts/bad_orb.json"] = {
+        "id": "bad_orb",
+        "ratings": {"potency": 11, "stability": 0},
+        "triggers": ["whisper"],
+    }
+
+
+def case_custom_entity_loreref_missing(p: dict) -> None:
+    """A custom entity whose loreRef points to a missing file (and another whose nested lore file resolves)."""
+    p["lore/systems/guide.md"] = Text("# Guide\n\nExisting doc.\n")
+    p["data/types.json"] = {
+        "artifact": {
+            "name": "Artifact",
+            "plural": "artifacts",
+            "fields": {
+                "loreRef": {"type": "loreRef", "required": True},
+            },
+        }
+    }
+    p["data/artifacts/orb_ok.json"] = {"id": "orb_ok", "loreRef": {"file": "lore/systems/guide.md"}}
+    p["data/artifacts/orb_bad.json"] = {"id": "orb_bad", "loreRef": {"file": "lore/systems/missing.md"}}
+
+
+def case_quest_reveal_gate_refs(p: dict) -> None:
+    """A quest stage reveal_gate referencing unregistered flags."""
+    p["data/quests/qst_gate.json"] = {
+        "id": "qst_gate",
+        "name": "Gate",
+        "summary": "Check reveal_gate flag refs.",
+        "startsAvailable": True,
+        "stages": [
+            {
+                "id": "stg_one",
+                "order": 1,
+                "description": "Stage one.",
+                "objectives": [{"id": "obj_one", "text": "Inspect the lock."}],
+                "completeWhen": {"type": "flag", "flag": "heard_story", "value": True},
+                "reveal_gate": {
+                    "entry_flags": ["met_keeper"],
+                    "must_show": ["The keeper's clue"],
+                    "must_withhold": [{"topic": "Secret name", "until_flag": "missing_reveal_flag"}],
+                    "exit_flags": ["missing_exit_flag"],
+                },
+            }
+        ],
+        "outcomes": [
+            {"id": "oc_done", "kind": "success", "description": "Done.", "reachedWhen": {"type": "flag", "flag": "heard_story", "value": True}},
+        ],
+    }
+
+
+def case_rules_systems_refs(p: dict) -> None:
+    """rules.systems pointing to undeclared types and mismatched stateTrack levels."""
+    p["data/rules.json"] = {
+        "systems": {
+            "gear": {
+                "profileType": "no_such_profile",
+                "capabilityType": "no_such_cap",
+                "activation": {
+                    "triggersField": "triggers",
+                    "strainedStateLevels": ["unknown_strain_level"],
+                },
+                "stateTrack": {
+                    "field": "status",
+                    "levels": ["lvl_0", "lvl_1"],
+                    "defaultLevel": "lvl_missing",
+                    "levelRules": [
+                        {"level": "lvl_rule_missing", "recoverySignals": ["rest"]},
+                    ],
+                },
+            }
+        }
+    }
+
+
 def case_custom_entity_bad_reference(p: dict) -> None:
     """A custom entity with a dangling reference."""
     p["data/types.json"] = {
@@ -3157,6 +3259,40 @@ CASE_BUILDERS = {
     "custom-entity-prototype-keys": (
         case_custom_entity_prototype_keys,
         {"must": [{"code": "REF", "contains": "protos '__proto__' field 'owner': unknown character 'npc_gone'", "severity": "error"}]},
+    ),
+    "custom-entity-object-and-bounds": (
+        case_custom_entity_object_and_bounds,
+        {"must": [
+            {"code": "SCHEMA", "contains": "field 'ratings.potency' value 11 exceeds maximum 10", "severity": "error"},
+            {"code": "SCHEMA", "contains": "field 'ratings.stability' value 0 is below minimum 1", "severity": "error"},
+            {"code": "SCHEMA", "contains": "field 'triggers[0]' invalid value 'whisper'", "severity": "error"},
+        ]},
+    ),
+    "custom-entity-loreref-missing": (
+        case_custom_entity_loreref_missing,
+        {"must": [
+            {"code": "LORE", "contains": "artifacts 'orb_bad': loreRef file 'lore/systems/missing.md' missing", "severity": "error"},
+        ],
+         "mustNot": [
+            {"code": "LORE", "contains": "orb_ok"},
+        ]},
+    ),
+    "quest-reveal-gate-refs": (
+        case_quest_reveal_gate_refs,
+        {"must": [
+            {"code": "REF", "contains": "unregistered flag 'missing_reveal_flag'", "severity": "error"},
+            {"code": "REF", "contains": "unregistered flag 'missing_exit_flag'", "severity": "error"},
+        ]},
+    ),
+    "rules-systems-refs": (
+        case_rules_systems_refs,
+        {"must": [
+            {"code": "RULES", "contains": "unknown profileType 'no_such_profile'", "severity": "error"},
+            {"code": "RULES", "contains": "unknown capabilityType 'no_such_cap'", "severity": "error"},
+            {"code": "RULES", "contains": "stateTrack.defaultLevel 'lvl_missing'", "severity": "error"},
+            {"code": "RULES", "contains": "stateTrack.levelRules level 'lvl_rule_missing'", "severity": "error"},
+            {"code": "RULES", "contains": "activation.strainedStateLevels 'unknown_strain_level'", "severity": "error"},
+        ]},
     ),
     # ---- 0.15: tags on lines/choices; engine commands ----
     "tags-on-lines-clean": (

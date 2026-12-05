@@ -57,6 +57,60 @@
               "required": ["id", "text"],
               "additionalProperties": false
             }
+          },
+          "reveal_gate": {
+            "type": "object",
+            "description": "Optional progressive disclosure metadata controlling what must be shown or withheld during this stage and expected entry/exit flag deltas.",
+            "properties": {
+              "when": { "$ref": "common.schema.json#/definitions/condition" },
+              "entry_flags": {
+                "type": "array",
+                "items": { "$ref": "common.schema.json#/definitions/id" }
+              },
+              "must_show": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    { "type": "string", "minLength": 1 },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "topic": { "type": "string", "minLength": 1 },
+                        "when": { "$ref": "common.schema.json#/definitions/condition" },
+                        "until_flag": { "$ref": "common.schema.json#/definitions/id" },
+                        "notes": { "type": "string" }
+                      },
+                      "required": ["topic"],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "must_withhold": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    { "type": "string", "minLength": 1 },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "topic": { "type": "string", "minLength": 1 },
+                        "when": { "$ref": "common.schema.json#/definitions/condition" },
+                        "until_flag": { "$ref": "common.schema.json#/definitions/id" },
+                        "notes": { "type": "string" }
+                      },
+                      "required": ["topic"],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "exit_flags": {
+                "type": "array",
+                "items": { "$ref": "common.schema.json#/definitions/id" }
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": ["id", "order", "description"],

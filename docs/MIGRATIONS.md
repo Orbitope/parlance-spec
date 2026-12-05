@@ -14,6 +14,35 @@ Each entry answers three questions: **what broke**, **why it was worth breaking*
 
 ---
 
+## 0.18.0 — constraint-aware custom types, `rules.systems`, stage reveal gates, and MCP v2 context tools
+
+Additive contract additions only — existing `0.17.0` projects continue to
+validate cleanly with zero edits, **and runtimes have nothing to do** (playback
+semantics and runtime conformance vectors are unchanged). **Validator ports
+owe work** against the four new conformance cases (**177 total**):
+
+- **Custom entity schemas (`data/types.json`)** add `object` fields (with
+  nested `fields` validated recursively against sub-field schemas), `loreRef`
+  fields (checked with `LORE` when a referenced `lore/*.md` path is missing on
+  disk), and numeric `min` / `max` bounds on `number` fields (`SCHEMA` errors
+  when out of range). Cases: `custom-entity-loreref-missing`,
+  `custom-entity-object-and-bounds`.
+- **World constraint systems (`data/rules.json` → `systems`)** gain optional
+  project-level declarations referencing custom entity collections (`profileType`,
+  `capabilityType`), state-track levels, activation/strain level rules, and
+  optional `loreRef` docs (`RULES` / `LORE`). Case: `rules-systems-refs`.
+- **Quest stage reveal gates (`stage.reveal_gate`)** add optional reveal
+  constraints (`entry_flags`, `exit_flags`, `must_show`, `must_withhold`) whose
+  flag references are verified (`REF`) and tracked by find-usages and entity
+  rename. Case: `quest-reveal-gate-refs`.
+- **MCP server (`@parlance/mcp`)** grows from 12 to 18 tools with
+  `search_project`, `read_lore`, `get_context_bundle`,
+  `validate_character_state`, `check_reveal_gates`, and
+  `stage_note_to_draft_prep`, plus `offset`/`limit` pagination and explicit
+  truncation/omission metadata across read/search/context tools.
+
+---
+
 ## 0.17.0 — time, acts and quest lines: an optional `rules.time` declaration and the `TIME` warnings
 
 0.17.0 adds an optional, editor-only declaration to `schema/rules.schema.json`:

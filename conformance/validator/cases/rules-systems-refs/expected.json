@@ -1,0 +1,29 @@
+{
+  "must": [
+    {
+      "code": "RULES",
+      "contains": "unknown profileType 'no_such_profile'",
+      "severity": "error"
+    },
+    {
+      "code": "RULES",
+      "contains": "unknown capabilityType 'no_such_cap'",
+      "severity": "error"
+    },
+    {
+      "code": "RULES",
+      "contains": "stateTrack.defaultLevel 'lvl_missing'",
+      "severity": "error"
+    },
+    {
+      "code": "RULES",
+      "contains": "stateTrack.levelRules level 'lvl_rule_missing'",
+      "severity": "error"
+    },
+    {
+      "code": "RULES",
+      "contains": "activation.strainedStateLevels 'unknown_strain_level'",
+      "severity": "error"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "must": [
+    {
+      "code": "REF",
+      "contains": "unregistered flag 'missing_reveal_flag'",
+      "severity": "error"
+    },
+    {
+      "code": "REF",
+      "contains": "unregistered flag 'missing_exit_flag'",
+      "severity": "error"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "artifact": {
+    "fields": {
+      "loreRef": {
+        "required": true,
+        "type": "loreRef"
+      }
+    },
+    "name": "Artifact",
+    "plural": "artifacts"
+  }
+}

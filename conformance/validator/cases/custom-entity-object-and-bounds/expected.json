@@ -1,0 +1,19 @@
+{
+  "must": [
+    {
+      "code": "SCHEMA",
+      "contains": "field 'ratings.potency' value 11 exceeds maximum 10",
+      "severity": "error"
+    },
+    {
+      "code": "SCHEMA",
+      "contains": "field 'ratings.stability' value 0 is below minimum 1",
+      "severity": "error"
+    },
+    {
+      "code": "SCHEMA",
+      "contains": "field 'triggers[0]' invalid value 'whisper'",
+      "severity": "error"
+    }
+  ]
+}

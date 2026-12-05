@@ -1,0 +1,53 @@
+{
+  "id": "qst_gate",
+  "name": "Gate",
+  "outcomes": [
+    {
+      "description": "Done.",
+      "id": "oc_done",
+      "kind": "success",
+      "reachedWhen": {
+        "flag": "heard_story",
+        "type": "flag",
+        "value": true
+      }
+    }
+  ],
+  "stages": [
+    {
+      "completeWhen": {
+        "flag": "heard_story",
+        "type": "flag",
+        "value": true
+      },
+      "description": "Stage one.",
+      "id": "stg_one",
+      "objectives": [
+        {
+          "id": "obj_one",
+          "text": "Inspect the lock."
+        }
+      ],
+      "order": 1,
+      "reveal_gate": {
+        "entry_flags": [
+          "met_keeper"
+        ],
+        "exit_flags": [
+          "missing_exit_flag"
+        ],
+        "must_show": [
+          "The keeper's clue"
+        ],
+        "must_withhold": [
+          {
+            "topic": "Secret name",
+            "until_flag": "missing_reveal_flag"
+          }
+        ]
+      }
+    }
+  ],
+  "startsAvailable": true,
+  "summary": "Check reveal_gate flag refs."
+}
